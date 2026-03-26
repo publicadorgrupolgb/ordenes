@@ -1,0 +1,954 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta http-equiv="X-UA-Compatible" content="IE=edge">
+        <meta name="viewport" content="initial-scale=1,user-scalable=no,maximum-scale=1,width=device-width">
+        <meta name="mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-capable" content="yes">
+        <link rel="stylesheet" href="css/leaflet.css">
+        <link rel="stylesheet" href="css/L.Control.Layers.Tree.css">
+        <link rel="stylesheet" href="css/qgis2web.css">
+        <link rel="stylesheet" href="css/fontawesome-all.min.css">
+        <link rel="stylesheet" href="css/MarkerCluster.css">
+        <link rel="stylesheet" href="css/MarkerCluster.Default.css">
+        <link rel="stylesheet" href="css/leaflet-search.css">
+        <link rel="stylesheet" href="css/filter.css">
+<link rel="stylesheet" href="css/nouislider.min.css">
+        <link rel="stylesheet" href="css/leaflet.photon.css">
+        <link rel="stylesheet" href="css/leaflet-measure.css">
+        <style>
+        html, body, #map {
+            width: 100%;
+            height: 100%;
+            padding: 0;
+            margin: 0;
+        }
+        </style>
+        <title></title>
+    </head>
+    <body>
+        <div id="map">
+        </div>
+        <script src="js/qgis2web_expressions.js"></script>
+        <script src="js/leaflet.js"></script>
+        <script src="js/L.Control.Layers.Tree.min.js"></script>
+        <script src="js/leaflet.rotatedMarker.js"></script>
+        <script src="js/leaflet.pattern.js"></script>
+        <script src="js/leaflet-hash.js"></script>
+        <script src="js/Autolinker.min.js"></script>
+        <script src="js/rbush.min.js"></script>
+        <script src="js/labelgun.min.js"></script>
+        <script src="js/labels.js"></script>
+        <script src="js/leaflet.photon.js"></script>
+        <script src="js/leaflet-measure.js"></script>
+        <script src="js/leaflet.markercluster.js"></script>
+        <script src="js/leaflet-search.js"></script>
+        <script src="js/tailDT.js"></script>
+<script src="js/nouislider.min.js"></script>
+<script src="js/wNumb.js"></script>
+        <script src="data/ORDENESCLUSTER_2.js"></script>
+        <script src="data/ORDENES_3.js"></script>
+        <script>
+        var highlightLayer;
+        function highlightFeature(e) {
+            highlightLayer = e.target;
+
+            if (e.target.feature.geometry.type === 'LineString' || e.target.feature.geometry.type === 'MultiLineString') {
+              highlightLayer.setStyle({
+                color: 'rgba(255, 255, 0, 1.00)',
+              });
+            } else {
+              highlightLayer.setStyle({
+                fillColor: 'rgba(255, 255, 0, 1.00)',
+                fillOpacity: 1
+              });
+            }
+        }
+        var map = L.map('map', {
+            zoomControl:false, maxZoom:28, minZoom:1
+        }).fitBounds([[14.340879036930685,-90.88804411871942],[14.852124036932194,-90.13802446530812]]);
+        var hash = new L.Hash(map);
+        map.attributionControl.setPrefix('<a href="https://github.com/tomchadwin/qgis2web" target="_blank">qgis2web</a> &middot; <a href="https://leafletjs.com" title="A JS library for interactive maps">Leaflet</a> &middot; <a href="https://qgis.org">QGIS</a>');
+        var autolinker = new Autolinker({truncate: {length: 30, location: 'smart'}});
+        // remove popup's row if "visible-with-data"
+        function removeEmptyRowsFromPopupContent(content, feature) {
+         var tempDiv = document.createElement('div');
+         tempDiv.innerHTML = content;
+         var rows = tempDiv.querySelectorAll('tr');
+         for (var i = 0; i < rows.length; i++) {
+             var td = rows[i].querySelector('td.visible-with-data');
+             var key = td ? td.id : '';
+             if (td && td.classList.contains('visible-with-data') && feature.properties[key] == null) {
+                 rows[i].parentNode.removeChild(rows[i]);
+             }
+         }
+         return tempDiv.innerHTML;
+        }
+        // modify popup if contains media
+        function addClassToPopupIfMedia(content, popup) {
+            var tempDiv = document.createElement('div');
+            tempDiv.innerHTML = content;
+            var imgTd = tempDiv.querySelector('td img');
+            if (imgTd) {
+                var src = imgTd.getAttribute('src');
+                if (/\.(jpg|jpeg|png|gif|bmp|webp|avif)$/i.test(src)) {
+                    popup._contentNode.classList.add('media');
+                    setTimeout(function() {
+                        popup.update();
+                    }, 10);
+                } else if (/\.(mp3|wav|ogg|aac)$/i.test(src)) {
+                    var audio = document.createElement('audio');
+                    audio.controls = true;
+                    audio.src = src;
+                    imgTd.parentNode.replaceChild(audio, imgTd);
+                    popup._contentNode.classList.add('media');
+                    setTimeout(function() {
+                        popup.setContent(tempDiv.innerHTML);
+                        popup.update();
+                    }, 10);
+                } else if (/\.(mp4|webm|ogg|mov)$/i.test(src)) {
+                    var video = document.createElement('video');
+                    video.controls = true;
+                    video.src = src;
+                    video.style.width = "400px";
+                    video.style.height = "300px";
+                    video.style.maxHeight = "60vh";
+                    video.style.maxWidth = "60vw";
+                    imgTd.parentNode.replaceChild(video, imgTd);
+                    popup._contentNode.classList.add('media');
+                    // Aggiorna il popup quando il video carica i metadati
+                    video.addEventListener('loadedmetadata', function() {
+                        popup.update();
+                    });
+                    setTimeout(function() {
+                        popup.setContent(tempDiv.innerHTML);
+                        popup.update();
+                    }, 10);
+                } else {
+                    popup._contentNode.classList.remove('media');
+                }
+            } else {
+                popup._contentNode.classList.remove('media');
+            }
+        }
+        var zoomControl = L.control.zoom({
+            position: 'topleft'
+        }).addTo(map);
+        var measureControl = new L.Control.Measure({
+            position: 'topleft',
+            primaryLengthUnit: 'meters',
+            secondaryLengthUnit: 'kilometers',
+            primaryAreaUnit: 'sqmeters',
+            secondaryAreaUnit: 'hectares'
+        });
+        measureControl.addTo(map);
+        document.getElementsByClassName('leaflet-control-measure-toggle')[0].innerHTML = '';
+        document.getElementsByClassName('leaflet-control-measure-toggle')[0].className += ' fas fa-ruler';
+        var bounds_group = new L.featureGroup([]);
+        function setBounds() {
+        }
+        map.createPane('pane_WorldImagery_0');
+        map.getPane('pane_WorldImagery_0').style.zIndex = 400;
+        var layer_WorldImagery_0 = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+            pane: 'pane_WorldImagery_0',
+            opacity: 1.0,
+            attribution: '',
+            minZoom: 1,
+            maxZoom: 28,
+        });
+        layer_WorldImagery_0;
+        map.createPane('pane_OpenStreetMap_1');
+        map.getPane('pane_OpenStreetMap_1').style.zIndex = 401;
+        var layer_OpenStreetMap_1 = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            pane: 'pane_OpenStreetMap_1',
+            opacity: 1.0,
+            attribution: '',
+            minZoom: 1,
+            maxZoom: 28,
+        });
+        layer_OpenStreetMap_1;
+        map.addLayer(layer_OpenStreetMap_1);
+        function pop_ORDENESCLUSTER_2(feature, layer) {
+            layer.on({
+                mouseout: function(e) {
+                    for (var i in e.target._eventParents) {
+                        if (typeof e.target._eventParents[i].resetStyle === 'function') {
+                            e.target._eventParents[i].resetStyle(e.target);
+                        }
+                    }
+                },
+                mouseover: highlightFeature,
+            });
+            var popupContent = '<table>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Técnico'] !== null ? autolinker.link(String(feature.properties['Técnico']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Identifica'] !== null ? autolinker.link(String(feature.properties['Identifica']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Fecha</th>\
+                        <td>' + (feature.properties['Fecha'] !== null ? autolinker.link(String(feature.properties['Fecha']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Mes'] !== null ? autolinker.link(String(feature.properties['Mes']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Estado'] !== null ? autolinker.link(String(feature.properties['Estado']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Dirección'] !== null ? autolinker.link(String(feature.properties['Dirección']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Inicio'] !== null ? autolinker.link(String(feature.properties['Inicio']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Finalizaci'] !== null ? autolinker.link(String(feature.properties['Finalizaci']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['SLA Inicio'] !== null ? autolinker.link(String(feature.properties['SLA Inicio']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['SLA fin'] !== null ? autolinker.link(String(feature.properties['SLA fin']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Duración'] !== null ? autolinker.link(String(feature.properties['Duración']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Tiempo de'] !== null ? autolinker.link(String(feature.properties['Tiempo de']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Tipo de ac'] !== null ? autolinker.link(String(feature.properties['Tipo de ac']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Sub Tipo d'] !== null ? autolinker.link(String(feature.properties['Sub Tipo d']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Tipo Activ'] !== null ? autolinker.link(String(feature.properties['Tipo Activ']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Orden de_1'] !== null ? autolinker.link(String(feature.properties['Orden de_1']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Zona de Tr'] !== null ? autolinker.link(String(feature.properties['Zona de Tr']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['REP'] !== null ? autolinker.link(String(feature.properties['REP']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Ciudad'] !== null ? autolinker.link(String(feature.properties['Ciudad']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['DEP'] !== null ? autolinker.link(String(feature.properties['DEP']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['MUN'] !== null ? autolinker.link(String(feature.properties['MUN']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['ZON'] !== null ? autolinker.link(String(feature.properties['ZON']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['COLONIA'] !== null ? autolinker.link(String(feature.properties['COLONIA']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Fecha Prog'] !== null ? autolinker.link(String(feature.properties['Fecha Prog']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['lat'] !== null ? autolinker.link(String(feature.properties['lat']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['lng'] !== null ? autolinker.link(String(feature.properties['lng']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Tipo de Or'] !== null ? autolinker.link(String(feature.properties['Tipo de Or']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_ORDENESCLUSTER_2_0() {
+            return {
+                pane: 'pane_ORDENESCLUSTER_2',
+                radius: 8.0,
+                opacity: 1,
+                color: 'rgba(128,17,25,1.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 2.0,
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(186,60,239,1.0)',
+                interactive: false,
+            }
+        }
+        map.createPane('pane_ORDENESCLUSTER_2');
+        map.getPane('pane_ORDENESCLUSTER_2').style.zIndex = 402;
+        map.getPane('pane_ORDENESCLUSTER_2').style['mix-blend-mode'] = 'normal';
+        var layer_ORDENESCLUSTER_2 = new L.geoJson(json_ORDENESCLUSTER_2, {
+            attribution: '',
+            interactive: false,
+            dataVar: 'json_ORDENESCLUSTER_2',
+            layerName: 'layer_ORDENESCLUSTER_2',
+            pane: 'pane_ORDENESCLUSTER_2',
+            onEachFeature: pop_ORDENESCLUSTER_2,
+            pointToLayer: function (feature, latlng) {
+                var context = {
+                    feature: feature,
+                    variables: {}
+                };
+                return L.circleMarker(latlng, style_ORDENESCLUSTER_2_0(feature));
+            },
+        });
+        var cluster_ORDENESCLUSTER_2 = new L.MarkerClusterGroup({showCoverageOnHover: false,
+            spiderfyDistanceMultiplier: 2});
+        cluster_ORDENESCLUSTER_2.addLayer(layer_ORDENESCLUSTER_2);
+
+        bounds_group.addLayer(layer_ORDENESCLUSTER_2);
+        function pop_ORDENES_3(feature, layer) {
+            layer.on({
+                mouseout: function(e) {
+                    for (var i in e.target._eventParents) {
+                        if (typeof e.target._eventParents[i].resetStyle === 'function') {
+                            e.target._eventParents[i].resetStyle(e.target);
+                        }
+                    }
+                },
+                mouseover: highlightFeature,
+            });
+            var popupContent = '<table>\
+                    <tr>\
+                        <th scope="row">Orden de T</th>\
+                        <td>' + (feature.properties['Orden de T'] !== null ? autolinker.link(String(feature.properties['Orden de T']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Técnico</th>\
+                        <td>' + (feature.properties['Técnico'] !== null ? autolinker.link(String(feature.properties['Técnico']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Fecha</th>\
+                        <td>' + (feature.properties['Fecha'] !== null ? autolinker.link(String(feature.properties['Fecha']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Estado</th>\
+                        <td>' + (feature.properties['Estado'] !== null ? autolinker.link(String(feature.properties['Estado']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td class="visible-with-data" id="Dirección" colspan="2"><strong>Dirección</strong><br />' + (feature.properties['Dirección'] !== null ? autolinker.link(String(feature.properties['Dirección']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Duración</th>\
+                        <td>' + (feature.properties['Duración'] !== null ? autolinker.link(String(feature.properties['Duración']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Tipo de ac</th>\
+                        <td>' + (feature.properties['Tipo de ac'] !== null ? autolinker.link(String(feature.properties['Tipo de ac']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Sub Tipo d</th>\
+                        <td>' + (feature.properties['Sub Tipo d'] !== null ? autolinker.link(String(feature.properties['Sub Tipo d']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">Ciudad</th>\
+                        <td>' + (feature.properties['Ciudad'] !== null ? autolinker.link(String(feature.properties['Ciudad']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">DEP</th>\
+                        <td>' + (feature.properties['DEP'] !== null ? autolinker.link(String(feature.properties['DEP']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">MUN</th>\
+                        <td>' + (feature.properties['MUN'] !== null ? autolinker.link(String(feature.properties['MUN']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">ZON</th>\
+                        <td>' + (feature.properties['ZON'] !== null ? autolinker.link(String(feature.properties['ZON']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">COLONIA</th>\
+                        <td>' + (feature.properties['COLONIA'] !== null ? autolinker.link(String(feature.properties['COLONIA']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_ORDENES_3_0() {
+            return {
+                pane: 'pane_ORDENES_3',
+                radius: 8.0,
+                opacity: 1,
+                color: 'rgba(128,17,25,1.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 2.0,
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(186,60,239,1.0)',
+                interactive: true,
+            }
+        }
+        map.createPane('pane_ORDENES_3');
+        map.getPane('pane_ORDENES_3').style.zIndex = 403;
+        map.getPane('pane_ORDENES_3').style['mix-blend-mode'] = 'normal';
+        var layer_ORDENES_3 = new L.geoJson(json_ORDENES_3, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_ORDENES_3',
+            layerName: 'layer_ORDENES_3',
+            pane: 'pane_ORDENES_3',
+            onEachFeature: pop_ORDENES_3,
+            pointToLayer: function (feature, latlng) {
+                var context = {
+                    feature: feature,
+                    variables: {}
+                };
+                return L.circleMarker(latlng, style_ORDENES_3_0(feature));
+            },
+        });
+        bounds_group.addLayer(layer_ORDENES_3);
+        map.addLayer(layer_ORDENES_3);
+        const url = {"Nominatim OSM": "https://nominatim.openstreetmap.org/search?format=geojson&addressdetails=1&",
+        "France BAN": "https://api-adresse.data.gouv.fr/search/?"}
+        var photonControl = L.control.photon({
+            url: url["Nominatim OSM"],
+            feedbackLabel: '',
+            position: 'topleft',
+            includePosition: true,
+            initial: true,
+            // resultsHandler: myHandler,
+        }).addTo(map);
+        photonControl._container.childNodes[0].style.borderRadius="10px"
+        // Create a variable to store the geoJSON data
+        var x = null;
+        // Create a variable to store the marker
+        var marker = null;
+        // Add an event listener to the Photon control to create a marker from the returned geoJSON data
+        var z = null;
+        photonControl.on('selected', function(e) {
+            console.log(photonControl.search.resultsContainer);
+            if (x != null) {
+                map.removeLayer(obj3.marker);
+                map.removeLayer(x);
+            }
+            obj2.gcd = e.choice;
+            x = L.geoJSON(obj2.gcd).addTo(map);
+            var label = typeof obj2.gcd.properties.label === 'undefined' ? obj2.gcd.properties.display_name : obj2.gcd.properties.label;
+            obj3.marker = L.marker(x.getLayers()[0].getLatLng()).bindPopup(label).addTo(map);
+            map.setView(x.getLayers()[0].getLatLng(), 17);
+            z = typeof e.choice.properties.label === 'undefined'? e.choice.properties.display_name : e.choice.properties.label;
+            console.log(e);
+            e.target.input.value = z;
+        });
+        var search = document.getElementsByClassName("leaflet-photon leaflet-control")[0];
+        search.classList.add("leaflet-control-search")
+        search.style.display = "flex";
+        search.style.backgroundColor="rgba(255,255,255,0.5)" 
+
+        // Create the new button element
+        var button = document.createElement("div");
+        button.id = "gcd-button-control";
+        button.className = "gcd-gl-btn fa fa-search search-button";
+
+        // Insert the button at the beginning of the search control
+        search.insertBefore(button, search.firstChild);
+        last = search.lastChild;
+        last.style.display = "none";
+        button.addEventListener("click", function (e) {
+            if (last.style.display === "none") {
+                last.style.display = "block";
+            } else {
+                last.style.display = "none";
+            }
+        });
+        var overlaysTree = [
+            {label: '<img src="legend/ORDENES_3.png" /> ORDENES', layer: layer_ORDENES_3},
+            {label: '<img src="legend/ORDENESCLUSTER_2.png" /> ORDENES CLUSTER', layer: cluster_ORDENESCLUSTER_2},
+            {label: "Open Street Map", layer: layer_OpenStreetMap_1, radioGroup: 'bm' },
+            {label: "World Imagery", layer: layer_WorldImagery_0, radioGroup: 'bm' },]
+        var lay = L.control.layers.tree(null, overlaysTree,{
+            //namedToggle: true,
+            //selectorBack: false,
+            //closedSymbol: '&#8862; &#x1f5c0;',
+            //openedSymbol: '&#8863; &#x1f5c1;',
+            //collapseAll: 'Collapse all',
+            //expandAll: 'Expand all',
+            collapsed: true,
+        });
+        lay.addTo(map);
+        setBounds();
+        map.addControl(new L.Control.Search({
+            layer: layer_ORDENES_3,
+            initial: false,
+            hideMarkerOnCollapse: true,
+            propertyName: 'Dirección'}));
+        if (typeof url === 'undefined') {
+            document.getElementsByClassName('search-button')[0].className += ' fa fa-binoculars';
+        } else {
+            document.getElementsByClassName('search-button')[1].className += ' fa fa-binoculars';
+        }
+        var mapDiv = document.getElementById('map');
+        var row = document.createElement('div');
+        row.className="row";
+        row.id="all";
+        row.style.height = "100%";
+        var col1 = document.createElement('div');
+        col1.className="col9";
+        col1.id = "mapWindow";
+        col1.style.height = "99%";
+        col1.style.width = "80%";
+        col1.style.display = "inline-block";
+        var col2 = document.createElement('div');
+        col2.className="col3";
+        col2.id = "menu";
+        col2.style.display = "inline-block";
+        mapDiv.parentNode.insertBefore(row, mapDiv);
+        document.getElementById("all").appendChild(col1);
+        document.getElementById("all").appendChild(col2);
+        col1.appendChild(mapDiv)
+        var Filters = {"Tipo de Or": "str","Mes": "str","Técnico": "str","Estado": "str","Fecha": "str"};
+        function filterFunc() {
+          map.eachLayer(function(lyr){
+          if ("options" in lyr && "dataVar" in lyr["options"]){
+            features = this[lyr["options"]["dataVar"]].features.slice(0);
+            try{
+              for (key in Filters){
+                keyS = key.replace(/[^a-zA-Z0-9_]/g, "")
+                if (Filters[key] == "str" || Filters[key] == "bool"){
+                  var selection = [];
+                  var options = document.getElementById("sel_" + keyS).options
+                  for (var i=0; i < options.length; i++) {
+                    if (options[i].selected) selection.push(options[i].value);
+                  }
+                    try{
+                      if (key in features[0].properties){
+                        for (i = features.length - 1;
+                          i >= 0; --i){
+                          if (selection.indexOf(
+                          features[i].properties[key])<0
+                          && selection.length>0) {
+                          features.splice(i,1);
+                          }
+                        }
+                      }
+                    } catch(err){
+                  }
+                }
+                if (Filters[key] == "int"){
+                  sliderVals =  document.getElementById(
+                    "div_" + keyS).noUiSlider.get();
+                  try{
+                    if (key in features[0].properties){
+                    for (i = features.length - 1; i >= 0; --i){
+                      if (parseInt(features[i].properties[key])
+                          < sliderVals[0]
+                          || parseInt(features[i].properties[key])
+                          > sliderVals[1]){
+                            features.splice(i,1);
+                          }
+                        }
+                      }
+                    } catch(err){
+                    }
+                  }
+                if (Filters[key] == "real"){
+                  sliderVals =  document.getElementById(
+                    "div_" + keyS).noUiSlider.get();
+                  try{
+                    if (key in features[0].properties){
+                    for (i = features.length - 1; i >= 0; --i){
+                      if (features[i].properties[key]
+                          < sliderVals[0]
+                          || features[i].properties[key]
+                          > sliderVals[1]){
+                            features.splice(i,1);
+                          }
+                        }
+                      }
+                    } catch(err){
+                    }
+                  }
+                if (Filters[key] == "date"
+                  || Filters[key] == "datetime"
+                  || Filters[key] == "time"){
+                  try{
+                    if (key in features[0].properties){
+                      HTMLkey = key.replace(/[&\/\\#,+()$~%.'":*?<>{} ]/g, '');
+                      startdate = document.getElementById("dat_" +
+                        HTMLkey + "_date1").value.replace(" ", "T");
+                      enddate = document.getElementById("dat_" +
+                        HTMLkey + "_date2").value.replace(" ", "T");
+                      for (i = features.length - 1; i >= 0; --i){
+                        if (features[i].properties[key] < startdate
+                          || features[i].properties[key] > enddate){
+                          features.splice(i,1);
+                        }
+                      }
+                    }
+                  } catch(err){
+                  }
+                }
+              }
+            } catch(err){
+            }
+          this[lyr["options"]["layerName"]].clearLayers();
+          this[lyr["options"]["layerName"]].addData(features);
+          }
+          })
+        }
+            document.getElementById("menu").appendChild(
+                document.createElement("div"));
+            var div_TipodeOr = document.createElement('div');
+            div_TipodeOr.id = "div_TipodeOr";
+            div_TipodeOr.className= "filterselect";
+            document.getElementById("menu").appendChild(div_TipodeOr);
+            sel_TipodeOr = document.createElement('select');
+            sel_TipodeOr.multiple = true;
+            sel_TipodeOr.size = 10;
+            sel_TipodeOr.id = "sel_TipodeOr";
+            var TipodeOr_options_str = "<option value='' unselected></option>";
+            sel_TipodeOr.onchange = function(){filterFunc()};
+            TipodeOr_options_str  += '<option value="NULL">NULL</option>';
+            TipodeOr_options_str  += '<option value="A0">A0</option>';
+            TipodeOr_options_str  += '<option value="A2">A2</option>';
+            TipodeOr_options_str  += '<option value="AC">AC</option>';
+            TipodeOr_options_str  += '<option value="AQ">AQ</option>';
+            TipodeOr_options_str  += '<option value="CG">CG</option>';
+            TipodeOr_options_str  += '<option value="CH">CH</option>';
+            TipodeOr_options_str  += '<option value="CJ">CJ</option>';
+            TipodeOr_options_str  += '<option value="CS">CS</option>';
+            TipodeOr_options_str  += '<option value="CT">CT</option>';
+            TipodeOr_options_str  += '<option value="CW">CW</option>';
+            TipodeOr_options_str  += '<option value="D2">D2</option>';
+            TipodeOr_options_str  += '<option value="D8">D8</option>';
+            TipodeOr_options_str  += '<option value="D9">D9</option>';
+            TipodeOr_options_str  += '<option value="DA">DA</option>';
+            TipodeOr_options_str  += '<option value="DC">DC</option>';
+            TipodeOr_options_str  += '<option value="DD">DD</option>';
+            TipodeOr_options_str  += '<option value="DF">DF</option>';
+            TipodeOr_options_str  += '<option value="DL">DL</option>';
+            TipodeOr_options_str  += '<option value="DQ">DQ</option>';
+            TipodeOr_options_str  += '<option value="DS">DS</option>';
+            TipodeOr_options_str  += '<option value="EA">EA</option>';
+            TipodeOr_options_str  += '<option value="GP">GP</option>';
+            TipodeOr_options_str  += '<option value="GQ">GQ</option>';
+            TipodeOr_options_str  += '<option value="IT">IT</option>';
+            TipodeOr_options_str  += '<option value="LT">LT</option>';
+            TipodeOr_options_str  += '<option value="M7">M7</option>';
+            TipodeOr_options_str  += '<option value="M9">M9</option>';
+            TipodeOr_options_str  += '<option value="MB">MB</option>';
+            TipodeOr_options_str  += '<option value="MC">MC</option>';
+            TipodeOr_options_str  += '<option value="MG">MG</option>';
+            TipodeOr_options_str  += '<option value="MJ">MJ</option>';
+            TipodeOr_options_str  += '<option value="MS">MS</option>';
+            TipodeOr_options_str  += '<option value="MX">MX</option>';
+            TipodeOr_options_str  += '<option value="TA">TA</option>';
+            TipodeOr_options_str  += '<option value="TE">TE</option>';
+            TipodeOr_options_str  += '<option value="TN">TN</option>';
+            TipodeOr_options_str  += '<option value="WT">WT</option>';
+            sel_TipodeOr.innerHTML = TipodeOr_options_str;
+            div_TipodeOr.appendChild(sel_TipodeOr);
+            var lab_TipodeOr = document.createElement('div');
+            lab_TipodeOr.innerHTML = 'Tipo de Or';
+            lab_TipodeOr.className = 'filterlabel';
+            div_TipodeOr.appendChild(lab_TipodeOr);
+            var reset_TipodeOr = document.createElement('div');
+            reset_TipodeOr.innerHTML = 'clear filter';
+            reset_TipodeOr.className = 'filterlabel';
+            reset_TipodeOr.onclick = function() {
+                var options = document.getElementById("sel_TipodeOr").options;
+                for (var i=0; i < options.length; i++) {
+                    options[i].selected = false;
+                }
+                filterFunc();
+            };
+            div_TipodeOr.appendChild(reset_TipodeOr);
+            document.getElementById("menu").appendChild(
+                document.createElement("div"));
+            var div_Mes = document.createElement('div');
+            div_Mes.id = "div_Mes";
+            div_Mes.className= "filterselect";
+            document.getElementById("menu").appendChild(div_Mes);
+            sel_Mes = document.createElement('select');
+            sel_Mes.multiple = true;
+            sel_Mes.size = 4;
+            sel_Mes.id = "sel_Mes";
+            var Mes_options_str = "<option value='' unselected></option>";
+            sel_Mes.onchange = function(){filterFunc()};
+            Mes_options_str  += '<option value="2025 11 NOV">2025 11 NOV</option>';
+            Mes_options_str  += '<option value="2025 12 DIC">2025 12 DIC</option>';
+            Mes_options_str  += '<option value="2026 01 ENE">2026 01 ENE</option>';
+            Mes_options_str  += '<option value="2026 02 FEB">2026 02 FEB</option>';
+            sel_Mes.innerHTML = Mes_options_str;
+            div_Mes.appendChild(sel_Mes);
+            var lab_Mes = document.createElement('div');
+            lab_Mes.innerHTML = 'Mes';
+            lab_Mes.className = 'filterlabel';
+            div_Mes.appendChild(lab_Mes);
+            var reset_Mes = document.createElement('div');
+            reset_Mes.innerHTML = 'clear filter';
+            reset_Mes.className = 'filterlabel';
+            reset_Mes.onclick = function() {
+                var options = document.getElementById("sel_Mes").options;
+                for (var i=0; i < options.length; i++) {
+                    options[i].selected = false;
+                }
+                filterFunc();
+            };
+            div_Mes.appendChild(reset_Mes);
+            document.getElementById("menu").appendChild(
+                document.createElement("div"));
+            var div_Tcnico = document.createElement('div');
+            div_Tcnico.id = "div_Tcnico";
+            div_Tcnico.className= "filterselect";
+            document.getElementById("menu").appendChild(div_Tcnico);
+            sel_Tcnico = document.createElement('select');
+            sel_Tcnico.multiple = true;
+            sel_Tcnico.size = 10;
+            sel_Tcnico.id = "sel_Tcnico";
+            var Tcnico_options_str = "<option value='' unselected></option>";
+            sel_Tcnico.onchange = function(){filterFunc()};
+            Tcnico_options_str  += '<option value="ADRIANO FABRIZIO DIAZ POCON">ADRIANO FABRIZIO DIAZ POCON</option>';
+            Tcnico_options_str  += '<option value="ALVARO ROLANDO DANIEL DOLORES RAMIREZ">ALVARO ROLANDO DANIEL DOLORES RAMIREZ</option>';
+            Tcnico_options_str  += '<option value="ANDY BRYAN CUCUJ MUSUS">ANDY BRYAN CUCUJ MUSUS</option>';
+            Tcnico_options_str  += '<option value="ANTONY OBRIAN CHAJAJ COLON">ANTONY OBRIAN CHAJAJ COLON</option>';
+            Tcnico_options_str  += '<option value="BENJAMIN AJIN CORTES">BENJAMIN AJIN CORTES</option>';
+            Tcnico_options_str  += '<option value="CARLOS ALFREDO CARRILLO MORALES">CARLOS ALFREDO CARRILLO MORALES</option>';
+            Tcnico_options_str  += '<option value="CARLOS ANDRES AGUILAR GODINEZ">CARLOS ANDRES AGUILAR GODINEZ</option>';
+            Tcnico_options_str  += '<option value="CARLOS EMILIO ESTEBAN MANCILLA">CARLOS EMILIO ESTEBAN MANCILLA</option>';
+            Tcnico_options_str  += '<option value="DANIEL ESTUARDO MOYA">DANIEL ESTUARDO MOYA</option>';
+            Tcnico_options_str  += '<option value="DEIBID MISAEL CANTE RAMOS">DEIBID MISAEL CANTE RAMOS</option>';
+            Tcnico_options_str  += '<option value="DENSEL OSWALDO FLORES RIVERA">DENSEL OSWALDO FLORES RIVERA</option>';
+            Tcnico_options_str  += '<option value="DINAEL DUBAN VELASQUEZ RAMOS">DINAEL DUBAN VELASQUEZ RAMOS</option>';
+            Tcnico_options_str  += '<option value="EDGAR ESTUARDO MOLINA DE LEON">EDGAR ESTUARDO MOLINA DE LEON</option>';
+            Tcnico_options_str  += '<option value="FRANCISCO EMANUEL RODAS ARRECIS">FRANCISCO EMANUEL RODAS ARRECIS</option>';
+            Tcnico_options_str  += '<option value="GERSON YOVANI GARCIA RODAS">GERSON YOVANI GARCIA RODAS</option>';
+            Tcnico_options_str  += '<option value="JONAS ELIAS PEREZ">JONAS ELIAS PEREZ</option>';
+            Tcnico_options_str  += '<option value="JOSE ANDRES SALAMA CHACON">JOSE ANDRES SALAMA CHACON</option>';
+            Tcnico_options_str  += '<option value="JOSE ANTONIO GIRON DURAN">JOSE ANTONIO GIRON DURAN</option>';
+            Tcnico_options_str  += '<option value="JOSE FRANCISO LINARES">JOSE FRANCISO LINARES</option>';
+            Tcnico_options_str  += '<option value="JOSUE ALEXANDER SOLIS VENTURA">JOSUE ALEXANDER SOLIS VENTURA</option>';
+            Tcnico_options_str  += '<option value="JOSUE DANIEL RODRIGUEZ CASTILLO">JOSUE DANIEL RODRIGUEZ CASTILLO</option>';
+            Tcnico_options_str  += '<option value="KENNETH DANIEL CALDERON BARAHOMA">KENNETH DANIEL CALDERON BARAHOMA</option>';
+            Tcnico_options_str  += '<option value="LUIS ENRIQUE TELETOR MENDEZ">LUIS ENRIQUE TELETOR MENDEZ</option>';
+            Tcnico_options_str  += '<option value="MARIO RODULFO MONTECINOS CASTAÑEDA">MARIO RODULFO MONTECINOS CASTAÑEDA</option>';
+            Tcnico_options_str  += '<option value="MAURICIO JOSE FLORES GONZALEZ">MAURICIO JOSE FLORES GONZALEZ</option>';
+            Tcnico_options_str  += '<option value="MELVIN MIZRAHI MORALES RAMOS">MELVIN MIZRAHI MORALES RAMOS</option>';
+            Tcnico_options_str  += '<option value="MICHAEL NORBERTO GONZALEZ TUELIS">MICHAEL NORBERTO GONZALEZ TUELIS</option>';
+            Tcnico_options_str  += '<option value="MILTON JOSUE GALICIA RAMOS">MILTON JOSUE GALICIA RAMOS</option>';
+            Tcnico_options_str  += '<option value="PEDRO ALFONSO ESCALANTE MARTINEZ">PEDRO ALFONSO ESCALANTE MARTINEZ</option>';
+            Tcnico_options_str  += '<option value="RENE SANDOVAL RAMOS">RENE SANDOVAL RAMOS</option>';
+            Tcnico_options_str  += '<option value="RICARDO ALEXANDER PATZAN LOPEZ">RICARDO ALEXANDER PATZAN LOPEZ</option>';
+            Tcnico_options_str  += '<option value="SERGIO ESAU PIRIR ARGUETA">SERGIO ESAU PIRIR ARGUETA</option>';
+            sel_Tcnico.innerHTML = Tcnico_options_str;
+            div_Tcnico.appendChild(sel_Tcnico);
+            var lab_Tcnico = document.createElement('div');
+            lab_Tcnico.innerHTML = 'Técnico';
+            lab_Tcnico.className = 'filterlabel';
+            div_Tcnico.appendChild(lab_Tcnico);
+            var reset_Tcnico = document.createElement('div');
+            reset_Tcnico.innerHTML = 'clear filter';
+            reset_Tcnico.className = 'filterlabel';
+            reset_Tcnico.onclick = function() {
+                var options = document.getElementById("sel_Tcnico").options;
+                for (var i=0; i < options.length; i++) {
+                    options[i].selected = false;
+                }
+                filterFunc();
+            };
+            div_Tcnico.appendChild(reset_Tcnico);
+            document.getElementById("menu").appendChild(
+                document.createElement("div"));
+            var div_Estado = document.createElement('div');
+            div_Estado.id = "div_Estado";
+            div_Estado.className= "filterselect";
+            document.getElementById("menu").appendChild(div_Estado);
+            sel_Estado = document.createElement('select');
+            sel_Estado.multiple = true;
+            sel_Estado.size = 6;
+            sel_Estado.id = "sel_Estado";
+            var Estado_options_str = "<option value='' unselected></option>";
+            sel_Estado.onchange = function(){filterFunc()};
+            Estado_options_str  += '<option value="Cancelado">Cancelado</option>';
+            Estado_options_str  += '<option value="Completado">Completado</option>';
+            Estado_options_str  += '<option value="Iniciado">Iniciado</option>';
+            Estado_options_str  += '<option value="Pendiente">Pendiente</option>';
+            Estado_options_str  += '<option value="Suspendido">Suspendido</option>';
+            Estado_options_str  += '<option value="en ruta">en ruta</option>';
+            sel_Estado.innerHTML = Estado_options_str;
+            div_Estado.appendChild(sel_Estado);
+            var lab_Estado = document.createElement('div');
+            lab_Estado.innerHTML = 'Estado';
+            lab_Estado.className = 'filterlabel';
+            div_Estado.appendChild(lab_Estado);
+            var reset_Estado = document.createElement('div');
+            reset_Estado.innerHTML = 'clear filter';
+            reset_Estado.className = 'filterlabel';
+            reset_Estado.onclick = function() {
+                var options = document.getElementById("sel_Estado").options;
+                for (var i=0; i < options.length; i++) {
+                    options[i].selected = false;
+                }
+                filterFunc();
+            };
+            div_Estado.appendChild(reset_Estado);
+            document.getElementById("menu").appendChild(
+                document.createElement("div"));
+            var div_Fecha = document.createElement('div');
+            div_Fecha.id = "div_Fecha";
+            div_Fecha.className= "filterselect";
+            document.getElementById("menu").appendChild(div_Fecha);
+            sel_Fecha = document.createElement('select');
+            sel_Fecha.multiple = true;
+            sel_Fecha.size = 10;
+            sel_Fecha.id = "sel_Fecha";
+            var Fecha_options_str = "<option value='' unselected></option>";
+            sel_Fecha.onchange = function(){filterFunc()};
+            Fecha_options_str  += '<option value="01/02/2026">01/02/2026</option>';
+            Fecha_options_str  += '<option value="01/11/2025">01/11/2025</option>';
+            Fecha_options_str  += '<option value="01/12/2025">01/12/2025</option>';
+            Fecha_options_str  += '<option value="02/01/2026">02/01/2026</option>';
+            Fecha_options_str  += '<option value="02/02/2026">02/02/2026</option>';
+            Fecha_options_str  += '<option value="02/11/2025">02/11/2025</option>';
+            Fecha_options_str  += '<option value="02/12/2025">02/12/2025</option>';
+            Fecha_options_str  += '<option value="03/01/2026">03/01/2026</option>';
+            Fecha_options_str  += '<option value="03/02/2026">03/02/2026</option>';
+            Fecha_options_str  += '<option value="03/11/2025">03/11/2025</option>';
+            Fecha_options_str  += '<option value="03/12/2025">03/12/2025</option>';
+            Fecha_options_str  += '<option value="04/01/2026">04/01/2026</option>';
+            Fecha_options_str  += '<option value="04/02/2026">04/02/2026</option>';
+            Fecha_options_str  += '<option value="04/11/2025">04/11/2025</option>';
+            Fecha_options_str  += '<option value="04/12/2025">04/12/2025</option>';
+            Fecha_options_str  += '<option value="05/01/2026">05/01/2026</option>';
+            Fecha_options_str  += '<option value="05/02/2026">05/02/2026</option>';
+            Fecha_options_str  += '<option value="05/11/2025">05/11/2025</option>';
+            Fecha_options_str  += '<option value="05/12/2025">05/12/2025</option>';
+            Fecha_options_str  += '<option value="06/01/2026">06/01/2026</option>';
+            Fecha_options_str  += '<option value="06/02/2026">06/02/2026</option>';
+            Fecha_options_str  += '<option value="06/11/2025">06/11/2025</option>';
+            Fecha_options_str  += '<option value="06/12/2025">06/12/2025</option>';
+            Fecha_options_str  += '<option value="07/01/2026">07/01/2026</option>';
+            Fecha_options_str  += '<option value="07/02/2026">07/02/2026</option>';
+            Fecha_options_str  += '<option value="07/11/2025">07/11/2025</option>';
+            Fecha_options_str  += '<option value="07/12/2025">07/12/2025</option>';
+            Fecha_options_str  += '<option value="08/01/2026">08/01/2026</option>';
+            Fecha_options_str  += '<option value="08/02/2026">08/02/2026</option>';
+            Fecha_options_str  += '<option value="08/11/2025">08/11/2025</option>';
+            Fecha_options_str  += '<option value="08/12/2025">08/12/2025</option>';
+            Fecha_options_str  += '<option value="09/01/2026">09/01/2026</option>';
+            Fecha_options_str  += '<option value="09/02/2026">09/02/2026</option>';
+            Fecha_options_str  += '<option value="09/11/2025">09/11/2025</option>';
+            Fecha_options_str  += '<option value="09/12/2025">09/12/2025</option>';
+            Fecha_options_str  += '<option value="10/01/2026">10/01/2026</option>';
+            Fecha_options_str  += '<option value="10/02/2026">10/02/2026</option>';
+            Fecha_options_str  += '<option value="10/11/2025">10/11/2025</option>';
+            Fecha_options_str  += '<option value="10/12/2025">10/12/2025</option>';
+            Fecha_options_str  += '<option value="11/01/2026">11/01/2026</option>';
+            Fecha_options_str  += '<option value="11/02/2026">11/02/2026</option>';
+            Fecha_options_str  += '<option value="11/11/2025">11/11/2025</option>';
+            Fecha_options_str  += '<option value="11/12/2025">11/12/2025</option>';
+            Fecha_options_str  += '<option value="12/01/2026">12/01/2026</option>';
+            Fecha_options_str  += '<option value="12/02/2026">12/02/2026</option>';
+            Fecha_options_str  += '<option value="12/11/2025">12/11/2025</option>';
+            Fecha_options_str  += '<option value="12/12/2025">12/12/2025</option>';
+            Fecha_options_str  += '<option value="13/01/2026">13/01/2026</option>';
+            Fecha_options_str  += '<option value="13/02/2026">13/02/2026</option>';
+            Fecha_options_str  += '<option value="13/11/2025">13/11/2025</option>';
+            Fecha_options_str  += '<option value="13/12/2025">13/12/2025</option>';
+            Fecha_options_str  += '<option value="14/01/2026">14/01/2026</option>';
+            Fecha_options_str  += '<option value="14/02/2026">14/02/2026</option>';
+            Fecha_options_str  += '<option value="14/11/2025">14/11/2025</option>';
+            Fecha_options_str  += '<option value="14/12/2025">14/12/2025</option>';
+            Fecha_options_str  += '<option value="15/01/2026">15/01/2026</option>';
+            Fecha_options_str  += '<option value="15/02/2026">15/02/2026</option>';
+            Fecha_options_str  += '<option value="15/11/2025">15/11/2025</option>';
+            Fecha_options_str  += '<option value="15/12/2025">15/12/2025</option>';
+            Fecha_options_str  += '<option value="16/01/2026">16/01/2026</option>';
+            Fecha_options_str  += '<option value="16/02/2026">16/02/2026</option>';
+            Fecha_options_str  += '<option value="16/11/2025">16/11/2025</option>';
+            Fecha_options_str  += '<option value="16/12/2025">16/12/2025</option>';
+            Fecha_options_str  += '<option value="17/01/2026">17/01/2026</option>';
+            Fecha_options_str  += '<option value="17/02/2026">17/02/2026</option>';
+            Fecha_options_str  += '<option value="17/11/2025">17/11/2025</option>';
+            Fecha_options_str  += '<option value="17/12/2025">17/12/2025</option>';
+            Fecha_options_str  += '<option value="18/01/2026">18/01/2026</option>';
+            Fecha_options_str  += '<option value="18/02/2026">18/02/2026</option>';
+            Fecha_options_str  += '<option value="18/11/2025">18/11/2025</option>';
+            Fecha_options_str  += '<option value="18/12/2025">18/12/2025</option>';
+            Fecha_options_str  += '<option value="19/01/2026">19/01/2026</option>';
+            Fecha_options_str  += '<option value="19/02/2026">19/02/2026</option>';
+            Fecha_options_str  += '<option value="19/11/2025">19/11/2025</option>';
+            Fecha_options_str  += '<option value="19/12/2025">19/12/2025</option>';
+            Fecha_options_str  += '<option value="20/01/2026">20/01/2026</option>';
+            Fecha_options_str  += '<option value="20/02/2026">20/02/2026</option>';
+            Fecha_options_str  += '<option value="20/11/2025">20/11/2025</option>';
+            Fecha_options_str  += '<option value="20/12/2025">20/12/2025</option>';
+            Fecha_options_str  += '<option value="21/01/2026">21/01/2026</option>';
+            Fecha_options_str  += '<option value="21/02/2026">21/02/2026</option>';
+            Fecha_options_str  += '<option value="21/11/2025">21/11/2025</option>';
+            Fecha_options_str  += '<option value="21/12/2025">21/12/2025</option>';
+            Fecha_options_str  += '<option value="22/01/2026">22/01/2026</option>';
+            Fecha_options_str  += '<option value="22/02/2026">22/02/2026</option>';
+            Fecha_options_str  += '<option value="22/11/2025">22/11/2025</option>';
+            Fecha_options_str  += '<option value="22/12/2025">22/12/2025</option>';
+            Fecha_options_str  += '<option value="23/01/2026">23/01/2026</option>';
+            Fecha_options_str  += '<option value="23/02/2026">23/02/2026</option>';
+            Fecha_options_str  += '<option value="23/11/2025">23/11/2025</option>';
+            Fecha_options_str  += '<option value="23/12/2025">23/12/2025</option>';
+            Fecha_options_str  += '<option value="24/01/2026">24/01/2026</option>';
+            Fecha_options_str  += '<option value="24/02/2026">24/02/2026</option>';
+            Fecha_options_str  += '<option value="24/11/2025">24/11/2025</option>';
+            Fecha_options_str  += '<option value="24/12/2025">24/12/2025</option>';
+            Fecha_options_str  += '<option value="25/01/2026">25/01/2026</option>';
+            Fecha_options_str  += '<option value="25/02/2026">25/02/2026</option>';
+            Fecha_options_str  += '<option value="25/11/2025">25/11/2025</option>';
+            Fecha_options_str  += '<option value="25/12/2025">25/12/2025</option>';
+            Fecha_options_str  += '<option value="26/01/2026">26/01/2026</option>';
+            Fecha_options_str  += '<option value="26/02/2026">26/02/2026</option>';
+            Fecha_options_str  += '<option value="26/11/2025">26/11/2025</option>';
+            Fecha_options_str  += '<option value="26/12/2025">26/12/2025</option>';
+            Fecha_options_str  += '<option value="27/01/2026">27/01/2026</option>';
+            Fecha_options_str  += '<option value="27/02/2026">27/02/2026</option>';
+            Fecha_options_str  += '<option value="27/11/2025">27/11/2025</option>';
+            Fecha_options_str  += '<option value="27/12/2025">27/12/2025</option>';
+            Fecha_options_str  += '<option value="28/01/2026">28/01/2026</option>';
+            Fecha_options_str  += '<option value="28/02/2026">28/02/2026</option>';
+            Fecha_options_str  += '<option value="28/11/2025">28/11/2025</option>';
+            Fecha_options_str  += '<option value="28/12/2025">28/12/2025</option>';
+            Fecha_options_str  += '<option value="29/01/2026">29/01/2026</option>';
+            Fecha_options_str  += '<option value="29/11/2025">29/11/2025</option>';
+            Fecha_options_str  += '<option value="29/12/2025">29/12/2025</option>';
+            Fecha_options_str  += '<option value="30/01/2026">30/01/2026</option>';
+            Fecha_options_str  += '<option value="30/11/2025">30/11/2025</option>';
+            Fecha_options_str  += '<option value="30/12/2025">30/12/2025</option>';
+            Fecha_options_str  += '<option value="31/01/2026">31/01/2026</option>';
+            Fecha_options_str  += '<option value="31/12/2025">31/12/2025</option>';
+            sel_Fecha.innerHTML = Fecha_options_str;
+            div_Fecha.appendChild(sel_Fecha);
+            var lab_Fecha = document.createElement('div');
+            lab_Fecha.innerHTML = 'Fecha';
+            lab_Fecha.className = 'filterlabel';
+            div_Fecha.appendChild(lab_Fecha);
+            var reset_Fecha = document.createElement('div');
+            reset_Fecha.innerHTML = 'clear filter';
+            reset_Fecha.className = 'filterlabel';
+            reset_Fecha.onclick = function() {
+                var options = document.getElementById("sel_Fecha").options;
+                for (var i=0; i < options.length; i++) {
+                    options[i].selected = false;
+                }
+                filterFunc();
+            };
+            div_Fecha.appendChild(reset_Fecha);
+        </script>        
+    </body>
+</html>
